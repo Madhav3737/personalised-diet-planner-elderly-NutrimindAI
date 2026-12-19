@@ -13,6 +13,13 @@ const apiClient = axios.create({
   },
 });
 
+const AUTH_EVENT = 'nutrimind:unauthorized';
+
+function isAuthEndpoint(url?: string): boolean {
+  if (!url) return false;
+  return url.includes('/auth/login') || url.includes('/auth/register');
+}
+
 // Request interceptor to automatically attach authorization tokens
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('nutrimind_token');
@@ -24,9 +31,21 @@ apiClient.interceptors.request.use((config) => {
   return Promise.reject(error);
 });
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && !isAuthEndpoint(error.config?.url)) {
+      localStorage.removeItem('nutrimind_token');
+      window.dispatchEvent(new Event(AUTH_EVENT));
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const AUTH_UNAUTHORIZED_EVENT = AUTH_EVENT;
+
 export const authAPI = {
   register: async (email: string, password: string) => {
-    // Fix typo str -> string
     const response = await apiClient.post('/auth/register', { email, password });
     return response.data;
   },
@@ -102,11 +121,19 @@ export const plannerAPI = {
     });
     return response.data;
   },
+  regeneratePlan: async (date?: string): Promise<MealPlan> => {
+    const response = await apiClient.post('/planner/regenerate-plan', null, {
+      params: date ? { date } : {}
+    });
+    return response.data;
+  },
   getRecommendation: async (): Promise<MealPlan> => {
     const response = await apiClient.get('/planner/recommendation');
     return response.data;
   }
 };
+
+const isMealLog = (log: MealLog) => log.meal_category !== 'WATER_TRACKER';
 
 export const trackerAPI = {
   logMeal: async (
@@ -138,7 +165,8 @@ export const trackerAPI = {
     const response = await apiClient.get('/tracker/history', {
       params: date ? { date } : {}
     });
-    return response.data;
+    const logs: MealLog[] = Array.isArray(response.data) ? response.data : [];
+    return logs.filter(isMealLog);
   }
 };
 
