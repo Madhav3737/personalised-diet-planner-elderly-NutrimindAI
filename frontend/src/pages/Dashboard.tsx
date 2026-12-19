@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { formatApiError } from '../utils/apiError';
 import { parseExtraFoodInput } from '../utils/extraFood';
+import { readUiMode, UI_MODE_EVENT, UiMode } from '../utils/uiMode';
 
 interface DashboardProps {
 }
@@ -36,6 +37,7 @@ export const Dashboard: React.FC<DashboardProps> = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [caregiverMode, setCaregiverMode] = useState(false);
   const [chartRange, setChartRange] = useState<'week' | 'month'>('week');
+  const [uiMode, setUiMode] = useState<UiMode>(readUiMode());
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   
@@ -80,6 +82,17 @@ export const Dashboard: React.FC<DashboardProps> = () => {
         recognitionRef.current.abort();
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const onModeChange = (event: Event) => {
+      const next = (event as CustomEvent<UiMode>).detail;
+      if (next === 'normal' || next === 'elder') {
+        setUiMode(next);
+      }
+    };
+    window.addEventListener(UI_MODE_EVENT, onModeChange);
+    return () => window.removeEventListener(UI_MODE_EVENT, onModeChange);
   }, []);
 
   const regenerateAndRefresh = async (fallbackMessage: string) => {
@@ -394,6 +407,8 @@ export const Dashboard: React.FC<DashboardProps> = () => {
     : [];
 
   const displayedWater = Math.max(0, stats?.water_intake_ml ?? 0);
+  const chartTickSize = uiMode === 'elder' ? 16 : 12;
+  const monthTickSize = uiMode === 'elder' ? 12 : 11;
 
   return (
     <div className="pb-20">
@@ -779,8 +794,8 @@ export const Dashboard: React.FC<DashboardProps> = () => {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={waterChartData}>
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? 12 : 16} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
-                  <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? monthTickSize : chartTickSize} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
+                  <YAxis stroke="#94a3b8" fontSize={chartTickSize} tickLine={false} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
                   <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -795,8 +810,8 @@ export const Dashboard: React.FC<DashboardProps> = () => {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={completionChartData}>
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? 12 : 16} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
-                  <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} domain={[0, 100]} />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? monthTickSize : chartTickSize} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
+                  <YAxis stroke="#94a3b8" fontSize={chartTickSize} tickLine={false} domain={[0, 100]} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
                   <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
                   <Line type="monotone" dataKey="rate" stroke="#10b981" strokeWidth={3} dot={{ fill: '#10b981', r: 4 }} />
@@ -811,8 +826,8 @@ export const Dashboard: React.FC<DashboardProps> = () => {
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={calorieChartData}>
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} interval={4} />
-                    <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={monthTickSize} tickLine={false} interval={4} />
+                    <YAxis stroke="#94a3b8" fontSize={chartTickSize} tickLine={false} />
                     <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
                     <Bar dataKey="calories" fill="#10b981" radius={[4, 4, 0, 0]} />
                   </BarChart>

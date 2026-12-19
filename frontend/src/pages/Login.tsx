@@ -3,6 +3,7 @@ import { authAPI } from '../services/api';
 import { HeartPulse, ShieldAlert, KeyRound, Mail, ArrowRight, Contrast } from 'lucide-react';
 import { formatApiError } from '../utils/apiError';
 import { applyHighContrast, readHighContrastPreference } from '../utils/highContrast';
+import { UiModeToggle } from '../components/UiModeToggle';
 
 interface LoginProps {
   onLoginSuccess: () => void;
@@ -49,20 +50,23 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl" />
 
-      <button
-        type="button"
-        onClick={toggleHighContrast}
-        aria-pressed={highContrast}
-        aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
-        className={`absolute top-4 right-4 z-20 flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
-          highContrast
-            ? 'bg-yellow-400 text-black border-yellow-300'
-            : 'bg-slate-900 border-slate-700 text-slate-300'
-        }`}
-      >
-        <Contrast className="w-5 h-5" />
-        {highContrast ? 'High Contrast On' : 'High Contrast'}
-      </button>
+      <div className="absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2">
+        <UiModeToggle />
+        <button
+          type="button"
+          onClick={toggleHighContrast}
+          aria-pressed={highContrast}
+          aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+          className={`flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
+            highContrast
+              ? 'bg-yellow-400 text-black border-yellow-300'
+              : 'bg-slate-900 border-slate-700 text-slate-300'
+          }`}
+        >
+          <Contrast className="w-5 h-5" />
+          {highContrast ? 'High Contrast On' : 'High Contrast'}
+        </button>
+      </div>
 
       <div className="w-full max-w-lg glass-panel rounded-3xl p-8 md:p-10 shadow-2xl relative z-10">
         <div className="flex flex-col items-center mb-8">

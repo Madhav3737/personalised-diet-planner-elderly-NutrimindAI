@@ -134,6 +134,7 @@ export const App: React.FC = () => {
         )}
         {currentView === 'WIZARD' && (
           <IntakeWizard 
+            standalone={false}
             onComplete={() => {
               setProfileComplete(true);
               setCurrentView('DASHBOARD');

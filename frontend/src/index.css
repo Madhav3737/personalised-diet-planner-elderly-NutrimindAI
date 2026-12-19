@@ -26,6 +26,74 @@
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+/* Normal mode uses standard type and tap sizes. Elder mode keeps the larger defaults. */
+html.ui-normal .text-elderly-base {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+html.ui-normal .text-elderly-lg {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+html.ui-normal .text-elderly-xl {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+html.ui-normal .text-3xl {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+html.ui-normal .text-2xl {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+html.ui-normal .text-xl {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+html.ui-normal .text-lg {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+html.ui-normal .min-h-\[48px\],
+html.ui-normal .min-h-\[44px\] {
+  min-height: 36px;
+}
+
+html.ui-normal .min-w-\[48px\],
+html.ui-normal .min-w-\[44px\] {
+  min-width: 36px;
+}
+
+html.ui-normal button.py-4,
+html.ui-normal button.py-3\.5,
+html.ui-normal button.py-3,
+html.ui-normal button.py-2\.5,
+html.ui-normal button.py-2 {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+html.ui-normal input.py-3\.5,
+html.ui-normal input.py-3,
+html.ui-normal select.py-3,
+html.ui-normal textarea.py-3 {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+html.ui-normal button.p-3,
+html.ui-normal button.p-3\.5 {
+  padding: 0.45rem;
+}
+
 html.high-contrast,
 html.high-contrast body {
   background: #000 !important;

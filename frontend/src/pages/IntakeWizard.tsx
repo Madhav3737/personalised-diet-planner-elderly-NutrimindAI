@@ -4,9 +4,11 @@ import { Profile, MedicalHistory } from '../types';
 import { UserRound, Stethoscope, AlertTriangle, ShieldCheck, Banknote, MapPin, ArrowRight, ArrowLeft, Mic, MicOff, Contrast } from 'lucide-react';
 import { formatApiError, isNotFound } from '../utils/apiError';
 import { applyHighContrast, readHighContrastPreference } from '../utils/highContrast';
+import { UiModeToggle } from '../components/UiModeToggle';
 
 interface WizardProps {
   onComplete: () => void;
+  standalone?: boolean;
 }
 
 const DEFAULT_PROFILE: Profile = {
@@ -84,7 +86,7 @@ function mapMedical(data: MedicalHistory): MedicalHistory {
   };
 }
 
-export const IntakeWizard: React.FC<WizardProps> = ({ onComplete }) => {
+export const IntakeWizard: React.FC<WizardProps> = ({ onComplete, standalone = true }) => {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [hydrating, setHydrating] = useState(true);
@@ -410,20 +412,25 @@ export const IntakeWizard: React.FC<WizardProps> = ({ onComplete }) => {
   if (loadFailed) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-100 px-4 relative">
-        <button
-          type="button"
-          onClick={toggleHighContrast}
-          aria-pressed={highContrast}
-          aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
-          className={`absolute top-4 right-4 z-20 flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
-            highContrast
-              ? 'bg-yellow-400 text-black border-yellow-300'
-              : 'bg-slate-900 border-slate-700 text-slate-300'
-          }`}
-        >
-          <Contrast className="w-5 h-5" />
-          {highContrast ? 'High Contrast On' : 'High Contrast'}
-        </button>
+        {standalone && (
+        <div className="absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2">
+          <UiModeToggle />
+          <button
+            type="button"
+            onClick={toggleHighContrast}
+            aria-pressed={highContrast}
+            aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+            className={`flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
+              highContrast
+                ? 'bg-yellow-400 text-black border-yellow-300'
+                : 'bg-slate-900 border-slate-700 text-slate-300'
+            }`}
+          >
+            <Contrast className="w-5 h-5" />
+            {highContrast ? 'High Contrast On' : 'High Contrast'}
+          </button>
+        </div>
+        )}
         <div className="w-full max-w-lg glass-panel rounded-3xl p-8 text-center space-y-5">
           <p className="text-elderly-lg font-semibold text-rose-200">
             {error || 'Could not load the health intake form. Please try again.'}
@@ -442,20 +449,25 @@ export const IntakeWizard: React.FC<WizardProps> = ({ onComplete }) => {
 
   return (
     <div className="min-h-screen bg-slate-950 py-12 px-4 relative overflow-hidden flex items-center justify-center">
-      <button
-        type="button"
-        onClick={toggleHighContrast}
-        aria-pressed={highContrast}
-        aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
-        className={`absolute top-4 right-4 z-20 flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
-          highContrast
-            ? 'bg-yellow-400 text-black border-yellow-300'
-            : 'bg-slate-900 border-slate-700 text-slate-300'
-        }`}
-      >
-        <Contrast className="w-5 h-5" />
-        {highContrast ? 'High Contrast On' : 'High Contrast'}
-      </button>
+      {standalone && (
+      <div className="absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2">
+        <UiModeToggle />
+        <button
+          type="button"
+          onClick={toggleHighContrast}
+          aria-pressed={highContrast}
+          aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+          className={`flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
+            highContrast
+              ? 'bg-yellow-400 text-black border-yellow-300'
+              : 'bg-slate-900 border-slate-700 text-slate-300'
+          }`}
+        >
+          <Contrast className="w-5 h-5" />
+          {highContrast ? 'High Contrast On' : 'High Contrast'}
+        </button>
+      </div>
+      )}
       <div className="absolute top-10 left-10 w-80 h-80 bg-teal-500/5 rounded-full blur-3xl" />
       <div className="absolute bottom-10 right-10 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl" />
 
