@@ -94,3 +94,6 @@ lerna-debug.log*
 Thumbs.db
 
 project_pitch.md
+
+# Local deployment runbook
+DEPLOYMENT.md
