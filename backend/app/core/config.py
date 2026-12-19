@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     # LLM config
     OPENAI_API_KEY: Optional[str] = None
     LLM_MODEL: str = "gpt-4o"
+    # When true, failed OpenAI meal-plan and chat calls use the local quality proxy.
+    NUTRIMIND_QUALITY_PROXY: bool = False
     
     # Fallback to local SQLite if Postgres fails or isn't desired
     USE_SQLITE_FALLBACK: bool = True

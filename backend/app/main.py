@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup actions
+    logger.info(
+        "Quality proxy is %s (NUTRIMIND_QUALITY_PROXY).",
+        "on" if settings.NUTRIMIND_QUALITY_PROXY else "off",
+    )
     logger.info("Initializing database tables...")
     async with engine.begin() as conn:
         # Automatically create tables for easy local execution
