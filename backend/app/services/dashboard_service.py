@@ -6,6 +6,9 @@ from app.repositories.repositories import (
     ProfileRepository, MedicalHistoryRepository, MealPlanRepository, MealLogRepository
 )
 from app.schemas.schemas import DashboardResponse, DailyNutritionSummary
+from app.services.nutrition import compute_macro_targets, estimate_extra_food, is_sugary_food
+
+PLANNED_MEAL_COUNT = 6
 
 class DashboardService:
     def __init__(self, db: AsyncSession):
@@ -56,7 +59,6 @@ class DashboardService:
         # Build plan map for quick access
         plan_meals = {m.category: m for m in plan.meals} if plan else {}
         
-        logged_meals_count = 0
         completed_meals_weight = 0.0
         
         for log in logs:
@@ -64,7 +66,6 @@ class DashboardService:
                 total_water += log.water_intake_ml
                 continue
                 
-            logged_meals_count += 1
             weight = 0.0
             if log.status == "FULL":
                 weight = 1.0
@@ -86,52 +87,24 @@ class DashboardService:
             # Add nutrients from extra foods
             if log.extra_foods_consumed:
                 for extra in log.extra_foods_consumed:
-                    name = extra.get("name", "").lower()
+                    name = extra.get("name", "")
                     qty_str = extra.get("quantity", "1 pc")
-                    
-                    # Estimate extra food values
-                    # Simple heuristic parser
-                    ext_cal = 120.0
-                    ext_prot = 2.0
-                    ext_carb = 15.0
-                    ext_fat = 4.0
-                    
-                    if "sweet" in name or "sugar" in name or "jalebi" in name or "gulab" in name or "chocolate" in name:
-                        ext_cal = 200.0
-                        ext_carb = 35.0
-                        ext_fat = 8.0
-                        ext_prot = 1.0
+                    extras = estimate_extra_food(name, qty_str)
+                    if is_sugary_food(name):
                         extra_sweet_count += 1
-                    elif "samosa" in name or "pakora" in name or "fried" in name or "papad" in name or "pickle" in name:
-                        ext_cal = 250.0
-                        ext_carb = 25.0
-                        ext_fat = 15.0
-                        ext_prot = 3.0
+                    lowered = name.lower()
+                    if any(w in lowered for w in ["samosa", "pakora", "fried", "papad", "pickle", "namkeen"]):
                         extra_salted_count += 1
-                    elif "egg" in name:
-                        ext_cal = 78.0
-                        ext_prot = 6.0
-                        ext_carb = 0.6
-                        ext_fat = 5.0
-                    elif "milk" in name:
-                        ext_cal = 100.0
-                        ext_prot = 5.0
-                        ext_carb = 8.0
-                        ext_fat = 3.0
                         
-                    logged_cal += ext_cal
-                    logged_prot += ext_prot
-                    logged_carbs += ext_carb
-                    logged_fat += ext_fat
+                    logged_cal += extras["calories"]
+                    logged_prot += extras["protein"]
+                    logged_carbs += extras["carbohydrates"]
+                    logged_fat += extras["fat"]
+                    logged_fib += extras.get("fiber", 0.0)
 
-        # Target thresholds
-        target_calories = 2000.0 if profile.gender.lower() == "male" else 1700.0
-        target_protein = 60.0 if not (meds and meds.kidney_disease) else 45.0
-        target_carbs = 240.0 if not (meds and meds.diabetes) else 180.0
-        target_fat = 60.0 if not (meds and meds.heart_disease) else 45.0
-        target_fiber = 28.0
-
-        meal_completion_rate = (completed_meals_weight / logged_meals_count * 100.0) if logged_meals_count > 0 else 0.0
+        targets = compute_macro_targets(profile, meds)
+        planned_count = len(plan.meals) if plan and plan.meals else PLANNED_MEAL_COUNT
+        meal_completion_rate = (completed_meals_weight / planned_count * 100.0) if planned_count > 0 else 0.0
 
         # Calculate Weekly Trends (Last 7 Days)
         weekly_water = {}
@@ -144,17 +117,19 @@ class DashboardService:
             day_name = day_dt.strftime("%a") # e.g. Mon, Tue
             
             day_logs = await self.log_repo.get_by_date(user_id, day_str)
+            day_plan = await self.plan_repo.get_by_date(user_id, day_str)
             
             # Water sum
             day_water = sum(l.water_intake_ml for l in day_logs)
             weekly_water[day_name] = day_water
             
-            # Completion
+            # Completion against planned meals
             day_meals = [l for l in day_logs if l.meal_category != "WATER_TRACKER"]
+            day_planned = len(day_plan.meals) if day_plan and day_plan.meals else PLANNED_MEAL_COUNT
             if day_meals:
                 sc_map = {"FULL": 1.0, "HALF": 0.5, "SKIPPED": 0.0}
                 day_score = sum(sc_map.get(l.status, 0.0) for l in day_meals)
-                weekly_completion[day_name] = round((day_score / len(day_meals)) * 100.0, 1)
+                weekly_completion[day_name] = round((day_score / day_planned) * 100.0, 1)
             else:
                 weekly_completion[day_name] = 0.0
 
@@ -164,24 +139,26 @@ class DashboardService:
                 warnings.append("Alert: You logged sweet/sugary items today. As a diabetic, please avoid sweets to maintain stable blood sugar levels.")
             if meds.hypertension and extra_salted_count > 0:
                 warnings.append("Alert: Extra salted/fried foods logged. High sodium increases blood pressure.")
-            if meds.kidney_disease and logged_prot > target_protein:
+            if meds.kidney_disease and logged_prot > targets["protein"]:
                 warnings.append("Alert: Protein intake has exceeded recommended kidney-safe limits. Try reducing lentils or dairy later today.")
+            if meds.others:
+                warnings.append(f"Note: Additional condition on file ({meds.others}). Keep meals conservative and follow clinician advice.")
                 
         if total_water < 1500:
             warnings.append(f"Reminder: Hydration level is low ({total_water} ml). Drink at least 1.5 - 2 liters of fluids daily to prevent dehydration.")
-        if logged_meals_count > 0 and meal_completion_rate < 40.0:
+        if meal_completion_rate < 40.0:
             warnings.append("Note: Meal completion is very low. Please ensure regular eating to meet nutrient demands.")
 
         nutr_summary = DailyNutritionSummary(
-            target_calories=target_calories,
+            target_calories=targets["calories"],
             logged_calories=round(logged_cal, 1),
-            target_protein=target_protein,
+            target_protein=targets["protein"],
             logged_protein=round(logged_prot, 1),
-            target_carbs=target_carbs,
+            target_carbs=targets["carbohydrates"],
             logged_carbs=round(logged_carbs, 1),
-            target_fat=target_fat,
+            target_fat=targets["fat"],
             logged_fat=round(logged_fat, 1),
-            target_fiber=target_fiber,
+            target_fiber=targets["fiber"],
             logged_fiber=round(logged_fib, 1)
         )
 
@@ -191,7 +168,7 @@ class DashboardService:
             calories_today=round(logged_cal, 1),
             protein_today=round(logged_prot, 1),
             meal_completion_rate=round(meal_completion_rate, 1),
-            water_intake_ml=total_water,
+            water_intake_ml=max(0, total_water),
             weekly_water=weekly_water,
             weekly_completion=weekly_completion,
             daily_nutrition=nutr_summary,
