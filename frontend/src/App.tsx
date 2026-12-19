@@ -3,8 +3,9 @@ import { Login } from './pages/Login';
 import { IntakeWizard } from './pages/IntakeWizard';
 import { Dashboard } from './pages/Dashboard';
 import { Chat } from './pages/Chat';
-import { profileAPI, authAPI } from './services/api';
+import { profileAPI, authAPI, AUTH_UNAUTHORIZED_EVENT } from './services/api';
 import { NavBar } from './components/NavBar';
+import { isNotFound, isUnauthorized } from './utils/apiError';
 
 type PageView = 'DASHBOARD' | 'CHAT' | 'WIZARD';
 
@@ -13,26 +14,31 @@ export const App: React.FC = () => {
   const [profileComplete, setProfileComplete] = useState<boolean | null>(null);
   const [currentView, setCurrentView] = useState<PageView>('DASHBOARD');
   const [checking, setChecking] = useState(true);
+  const [profileCheckError, setProfileCheckError] = useState('');
 
   const checkProfileState = async () => {
     if (!authenticated) {
       setChecking(false);
       return;
     }
+
+    setChecking(true);
+    setProfileCheckError('');
     
     try {
       await profileAPI.getProfile();
       setProfileComplete(true);
       setCurrentView('DASHBOARD');
     } catch (err: any) {
-      // 404 profile not found means onboarding is required
-      if (err.response?.status === 404 || err.response?.status === 444) {
+      if (isNotFound(err)) {
         setProfileComplete(false);
         setCurrentView('WIZARD');
-      } else {
-        // Token expired or invalid
+      } else if (isUnauthorized(err)) {
         authAPI.logout();
         setAuthenticated(false);
+        setProfileComplete(null);
+      } else {
+        setProfileCheckError('Unable to load your health profile. Please check your connection and try again.');
       }
     } finally {
       setChecking(false);
@@ -42,6 +48,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     checkProfileState();
   }, [authenticated]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      authAPI.logout();
+      setAuthenticated(false);
+      setProfileComplete(null);
+      setCurrentView('DASHBOARD');
+      setProfileCheckError('');
+    };
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, []);
 
   const handleLoginSuccess = () => {
     setAuthenticated(true);
@@ -53,6 +71,7 @@ export const App: React.FC = () => {
     setAuthenticated(false);
     setProfileComplete(null);
     setCurrentView('DASHBOARD');
+    setProfileCheckError('');
   };
 
   if (checking) {
@@ -66,6 +85,26 @@ export const App: React.FC = () => {
 
   if (!authenticated) {
     return <Login onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  if (profileCheckError) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-100 px-4">
+        <div className="w-full max-w-lg glass-panel rounded-3xl p-8 text-center space-y-5">
+          <p className="text-elderly-lg font-semibold text-rose-200">{profileCheckError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setChecking(true);
+              checkProfileState();
+            }}
+            className="py-3 px-8 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-elderly-base"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (profileComplete === false) {
