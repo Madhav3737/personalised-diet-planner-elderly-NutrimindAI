@@ -16,17 +16,19 @@ except ImportError:
     FAISS_AVAILABLE = False
     logger.warning("FAISS library not found. Falling back to NumPy-based Cosine Similarity Vector Store.")
 
-# Try importing sentence_transformers, fallback to a dummy embedding generator if offline/missing
+# Try importing sentence_transformers. Do not silently rank with mock embeddings.
 try:
     from sentence_transformers import SentenceTransformer
     SENTENCE_TRANSFORMERS_AVAILABLE = True
     logger.info("SentenceTransformers imported successfully.")
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
-    logger.warning("SentenceTransformers not found. Fallback mock embedding generator will be used.")
+    logger.warning(
+        "SentenceTransformers not found. Semantic ranking is disabled; keyword fallback over documents will be used."
+    )
 
 class LocalEmbedder:
-    """Wrapper around SentenceTransformer with fallback options."""
+    """Wrapper around SentenceTransformer. Unavailable models do not emit mock vectors."""
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         self.model_name = model_name
         self.model = None
@@ -36,22 +38,25 @@ class LocalEmbedder:
                 self.model = SentenceTransformer(model_name)
                 logger.info(f"Loaded embedding model: {model_name}")
             except Exception as e:
-                logger.error(f"Error loading SentenceTransformer: {e}. Falling back to mock embeddings.")
+                logger.error(
+                    f"Error loading SentenceTransformer: {e}. Semantic ranking is disabled; keyword fallback will be used."
+                )
                 self.model = None
+        else:
+            logger.warning(
+                "HARD WARNING: SentenceTransformer is unavailable. Demo retrieval will not use mock embeddings."
+            )
+
+    @property
+    def available(self) -> bool:
+        return self.model is not None
 
     def encode(self, texts: List[str]) -> np.ndarray:
-        if self.model:
-            return self.model.encode(texts, convert_to_numpy=True)
-        else:
-            # Generate deterministic mock embeddings for testing and fallback
-            # We convert text characters to a numeric representation of length 384
-            embeddings = []
-            for text in texts:
-                np.random.seed(sum(ord(c) for c in text[:100]) % 99999)
-                vec = np.random.randn(384)
-                vec /= np.linalg.norm(vec) or 1.0
-                embeddings.append(vec)
-            return np.array(embeddings, dtype=np.float32)
+        if not self.model:
+            raise RuntimeError(
+                "SentenceTransformer is unavailable. Semantic embeddings cannot be generated."
+            )
+        return self.model.encode(texts, convert_to_numpy=True)
 
 
 class SimpleVectorStore:
@@ -148,40 +153,33 @@ class RAGPipeline:
         
         if current_chunk:
             chunks.append(current_chunk.strip())
+
+        if chunk_overlap and chunk_overlap > 0 and len(chunks) > 1:
+            overlapped = [chunks[0]]
+            for i in range(1, len(chunks)):
+                prev = chunks[i - 1]
+                overlap_text = prev[-chunk_overlap:] if len(prev) > chunk_overlap else prev
+                overlapped.append((overlap_text + " " + chunks[i]).strip())
+            return overlapped
         
         return chunks
 
-    def ingest_documents(self) -> int:
-        """Loads files from documents directory, chunks them, generates embeddings, and saves to index."""
-        logger.info("Starting ingestion of documents...")
-        all_chunks = []
-        all_metadata = []
-        
-        # Load .txt and .md files
-        search_pattern = os.path.join(self.documents_dir, "**", "*.*")
+    def _collect_document_chunks(self) -> List[Dict[str, Any]]:
+        all_metadata: List[Dict[str, Any]] = []
         files = []
         for ext in ["*.txt", "*.md", "*.json"]:
             files.extend(glob.glob(os.path.join(self.documents_dir, "**", ext), recursive=True))
             files.extend(glob.glob(os.path.join(self.documents_dir, ext)))
-            
-        # Deduplicate file paths
         files = list(set(files))
-        
-        if not files:
-            logger.warning(f"No text, markdown, or JSON files found in {self.documents_dir}")
-            return 0
 
         for file_path in files:
             try:
                 with open(file_path, "r", encoding="utf-8") as f:
                     content = f.read()
-                
                 filename = os.path.basename(file_path)
                 chunks = self.chunk_text(content)
                 logger.info(f"Ingested {filename}: generated {len(chunks)} chunks.")
-                
                 for idx, chunk in enumerate(chunks):
-                    all_chunks.append(chunk)
                     all_metadata.append({
                         "source": filename,
                         "chunk_id": idx,
@@ -189,9 +187,27 @@ class RAGPipeline:
                     })
             except Exception as e:
                 logger.error(f"Error reading file {file_path}: {e}")
+        return all_metadata
 
-        if not all_chunks:
+    def ingest_documents(self) -> int:
+        """Loads files from documents directory, chunks them, generates embeddings, and saves to index."""
+        logger.info("Starting ingestion of documents...")
+        all_metadata = self._collect_document_chunks()
+        if not all_metadata:
+            logger.warning(f"No text, markdown, or JSON files found in {self.documents_dir}")
             return 0
+
+        all_chunks = [m["text"] for m in all_metadata]
+        self.metadata_store = all_metadata
+
+        if not self.embedder.available:
+            logger.warning(
+                "HARD WARNING: Skipping semantic index build because SentenceTransformer is unavailable. "
+                "Keyword fallback over documents will be used."
+            )
+            with open(os.path.join(self.vector_db_dir, "metadata.pkl"), "wb") as f:
+                pickle.dump(self.metadata_store, f)
+            return len(all_chunks)
 
         # Create embeddings
         embeddings = self.embedder.encode(all_chunks)
@@ -218,15 +234,21 @@ class RAGPipeline:
         return len(all_chunks)
 
     def load_index(self) -> bool:
-        """Loads index from disk."""
+        """Loads index from disk. Missing metadata is treated as a failed load."""
+        meta_path = os.path.join(self.vector_db_dir, "metadata.pkl")
         if FAISS_AVAILABLE:
             index_path = os.path.join(self.vector_db_dir, "faiss.index")
-            meta_path = os.path.join(self.vector_db_dir, "metadata.pkl")
+            if os.path.exists(index_path) and not os.path.exists(meta_path):
+                logger.error("FAISS index found but metadata.pkl is missing. Load failed.")
+                return False
             if os.path.exists(index_path) and os.path.exists(meta_path):
                 try:
                     self.faiss_index = faiss.read_index(index_path)
                     with open(meta_path, "rb") as f:
                         self.metadata_store = pickle.load(f)
+                    if not self.metadata_store:
+                        logger.error("FAISS metadata is empty. Load failed.")
+                        return False
                     logger.info("Successfully loaded FAISS index and metadata.")
                     return True
                 except Exception as e:
@@ -237,24 +259,71 @@ class RAGPipeline:
             if os.path.exists(numpy_path):
                 try:
                     self.numpy_store.load(numpy_path)
+                    if not self.numpy_store.metadata:
+                        logger.error("NumPy store metadata is missing. Load failed.")
+                        return False
+                    self.metadata_store = self.numpy_store.metadata
                     logger.info("Successfully loaded NumPy-based Vector Store.")
                     return True
                 except Exception as e:
                     logger.error(f"Failed to load NumPy store: {e}")
                     return False
+
+        # Keyword-only metadata dump when embeddings were unavailable at ingest time
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path, "rb") as f:
+                    self.metadata_store = pickle.load(f)
+                if self.metadata_store:
+                    logger.info("Loaded chunk metadata for keyword retrieval.")
+                    return True
+            except Exception as e:
+                logger.error(f"Failed to load metadata.pkl: {e}")
+                return False
         return False
+
+    def _keyword_retrieve(self, query: str, k: int = 3) -> List[Dict[str, Any]]:
+        if not self.metadata_store:
+            if not self.load_index():
+                self.ingest_documents()
+        if not self.metadata_store:
+            self.metadata_store = self._collect_document_chunks()
+        if not self.metadata_store:
+            return []
+
+        tokens = [t for t in query.lower().split() if len(t) > 2]
+        scored = []
+        for meta in self.metadata_store:
+            text = (meta.get("text") or "").lower()
+            score = sum(text.count(tok) for tok in tokens)
+            scored.append((score, meta))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        results = []
+        for score, meta in scored[:k]:
+            results.append({
+                "score": float(score),
+                "text": meta.get("text", ""),
+                "source": meta.get("source", "")
+            })
+        return results
 
     def retrieve(self, query: str, k: int = 3) -> List[Dict[str, Any]]:
         """Given a search query, retrieves top k matching paragraphs/chunks."""
+        if not self.embedder.available:
+            logger.warning(
+                "HARD WARNING: SentenceTransformer unavailable. Using keyword fallback over documents instead of semantic ranking."
+            )
+            return self._keyword_retrieve(query, k)
+
         # Ensure index is loaded
         if FAISS_AVAILABLE:
-            if self.faiss_index.ntotal == 0:
+            if self.faiss_index.ntotal == 0 or not self.metadata_store:
                 if not self.load_index():
-                    # Attempt ingestion if index empty
+                    # Attempt ingestion if index empty or metadata missing
                     self.ingest_documents()
             
-            if self.faiss_index.ntotal == 0:
-                return []
+            if self.faiss_index.ntotal == 0 or not self.metadata_store:
+                return self._keyword_retrieve(query, k)
                 
             query_vector = self.embedder.encode([query])
             norm = np.linalg.norm(query_vector)
@@ -273,12 +342,12 @@ class RAGPipeline:
                 })
             return results
         else:
-            if not self.numpy_store.vectors:
+            if not self.numpy_store.vectors or not self.metadata_store:
                 if not self.load_index():
                     self.ingest_documents()
             
             if not self.numpy_store.vectors:
-                return []
+                return self._keyword_retrieve(query, k)
                 
             query_vector = self.embedder.encode([query])[0]
             search_results = self.numpy_store.search(query_vector, k)
