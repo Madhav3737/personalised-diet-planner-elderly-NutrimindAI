@@ -1,5 +1,6 @@
 import datetime
 from typing import List, Optional, Dict, Any
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.models import MealLog, HabitHistory, MealPlan, Meal
 from app.repositories.repositories import MealLogRepository, HabitHistoryRepository, MealPlanRepository
@@ -35,7 +36,19 @@ class TrackerService:
                 extra_foods_consumed=log_in.extra_foods_consumed or [],
                 water_intake_ml=log_in.water_intake_ml
             )
-            log_result = await self.log_repo.create(log_result)
+            try:
+                log_result = await self.log_repo.create(log_result)
+            except IntegrityError:
+                await self.db.rollback()
+                existing = await self.log_repo.get_by_category(user_id, date, meal_category)
+                if not existing:
+                    raise
+                existing.status = log_in.status
+                if log_in.extra_foods_consumed is not None:
+                    existing.extra_foods_consumed = log_in.extra_foods_consumed
+                await self.db.commit()
+                await self.db.refresh(existing)
+                log_result = existing
 
         # Trigger habit updating
         await self._update_habits(user_id, date, meal_category, log_result)
@@ -43,33 +56,59 @@ class TrackerService:
         return log_result
 
     async def log_water(self, user_id: int, date: str, water_ml: int) -> MealLog:
-        """Helper to log water intake directly."""
-        # Find any existing log for this date to add water, e.g. BREAKFAST or create a dummy log
+        """Log a signed water delta. Daily stored total is clamped at >= 0."""
         existing_logs = await self.log_repo.get_by_date(user_id, date)
+        current_total = sum((l.water_intake_ml or 0) for l in existing_logs)
+        target_total = max(0, current_total + int(water_ml or 0))
+        delta = target_total - current_total
+
         if existing_logs:
-            # Add to first log
             first_log = existing_logs[0]
-            first_log.water_intake_ml += water_ml
+            first_log.water_intake_ml = (first_log.water_intake_ml or 0) + delta
+            if first_log.water_intake_ml < 0:
+                leftover = first_log.water_intake_ml
+                first_log.water_intake_ml = 0
+                for log in existing_logs[1:]:
+                    if leftover >= 0:
+                        break
+                    available = log.water_intake_ml or 0
+                    take = min(available, -leftover)
+                    log.water_intake_ml = available - take
+                    leftover += take
             await self.db.commit()
             await self.db.refresh(first_log)
             log_result = first_log
         else:
-            # Create a dedicated log for water tracking
             log_result = MealLog(
                 user_id=user_id,
                 date=date,
                 meal_category="WATER_TRACKER",
                 status="COMPLETED",
                 extra_foods_consumed=[],
-                water_intake_ml=water_ml
+                water_intake_ml=target_total
             )
-            log_result = await self.log_repo.create(log_result)
+            try:
+                log_result = await self.log_repo.create(log_result)
+            except IntegrityError:
+                await self.db.rollback()
+                existing = await self.log_repo.get_by_category(user_id, date, "WATER_TRACKER")
+                if not existing:
+                    raise
+                existing.water_intake_ml = target_total
+                await self.db.commit()
+                await self.db.refresh(existing)
+                log_result = existing
             
         await self._update_habits(user_id, date, "WATER_TRACKER", log_result)
         return log_result
 
     async def get_daily_logs(self, user_id: int, date: str) -> List[MealLog]:
-        return await self.log_repo.get_by_date(user_id, date)
+        logs = await self.log_repo.get_by_date(user_id, date)
+        return [log for log in logs if log.meal_category != "WATER_TRACKER"]
+
+    async def get_daily_water_total(self, user_id: int, date: str) -> int:
+        logs = await self.log_repo.get_by_date(user_id, date)
+        return max(0, sum((l.water_intake_ml or 0) for l in logs))
 
     async def _update_habits(self, user_id: int, date: str, meal_category: str, log: MealLog):
         """Asynchronously recalculate eating habit metrics and frequencies."""

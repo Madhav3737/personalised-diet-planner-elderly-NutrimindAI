@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-import datetime
 from typing import List
 from app.core.database import get_db
+from app.core.validators import resolve_date_param, validate_meal_status
 from app.models.models import User
 from app.schemas.schemas import MealLogCreate, MealLogResponse, WaterLogCreate
 from app.services.auth_service import get_current_user
@@ -17,8 +17,8 @@ async def log_meal(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    if not date:
-        date = datetime.date.today().strftime("%Y-%m-%d")
+    date = resolve_date_param(date)
+    log_in.status = validate_meal_status(log_in.status)
         
     tracker = TrackerService(db)
     return await tracker.log_meal_status(current_user.id, date, log_in.meal_category, log_in)
@@ -31,8 +31,8 @@ async def update_meal(
     db: AsyncSession = Depends(get_db)
 ):
     # Log meal behaves as upsert, so update-meal can map to the exact same logic
-    if not date:
-        date = datetime.date.today().strftime("%Y-%m-%d")
+    date = resolve_date_param(date)
+    log_in.status = validate_meal_status(log_in.status)
         
     tracker = TrackerService(db)
     return await tracker.log_meal_status(current_user.id, date, log_in.meal_category, log_in)
@@ -44,8 +44,7 @@ async def log_water(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    if not date:
-        date = datetime.date.today().strftime("%Y-%m-%d")
+    date = resolve_date_param(date)
         
     tracker = TrackerService(db)
     return await tracker.log_water(current_user.id, date, water_in.water_intake_ml)
@@ -56,8 +55,7 @@ async def get_history(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    if not date:
-        date = datetime.date.today().strftime("%Y-%m-%d")
+    date = resolve_date_param(date)
         
     tracker = TrackerService(db)
     return await tracker.get_daily_logs(current_user.id, date)
