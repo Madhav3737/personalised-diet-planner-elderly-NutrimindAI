@@ -10,6 +10,7 @@ from app.models.models import ChatHistory, Profile, MedicalHistory
 from app.repositories.repositories import (
     ChatHistoryRepository, ProfileRepository, MedicalHistoryRepository
 )
+from app.services.recommendation_service import summarize_medical_history
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +46,18 @@ class ChatService:
         meds = await self.med_repo.get_by_user_id(user_id)
         
         profile_summary = "None"
-        diseases_summary = "None"
+        diseases_summary = summarize_medical_history(meds)
         if profile:
-            profile_summary = f"Age: {profile.age}, Gender: {profile.gender}, Cuisine: {profile.regional_cuisine}, Budget: {profile.economic_condition}"
-        if meds:
-            med_dict = {k: v for k, v in meds.__dict__.items() if not k.startswith('_') and isinstance(v, bool) and v}
-            diseases_summary = ", ".join(med_dict.keys()) or "None"
+            profile_summary = (
+                f"Age: {profile.age}, Gender: {profile.gender}, Cuisine: {profile.regional_cuisine}, "
+                f"Budget: {profile.economic_condition}, Diet: {profile.food_preference}"
+            )
 
-        # 2. Query RAG
-        retrieved = self.rag.retrieve(message, k=3)
+        # 2. Query RAG with the user message plus remaining clinical flags
+        rag_query = message
+        if meds:
+            rag_query = f"{message} {diseases_summary}"
+        retrieved = self.rag.retrieve(rag_query, k=3)
         context = "\n\n".join([f"Source: {c['source']}\n{c['text']}" for c in retrieved])
 
         # 3. Generate answer
@@ -103,47 +107,53 @@ USER QUERY:
         """Rules-based keyword matcher fallback for chatbot responses."""
         msg_lower = message.lower()
         disclaimer = "This recommendation is AI-generated and should not replace advice from a qualified healthcare professional.\n\n"
+        clinical_note = ""
+        if diseases_str and diseases_str != "None":
+            clinical_note = (
+                f"\n\nClinical context on file: {diseases_str}. "
+                "Advice is conservative and should be confirmed with a physician, especially if conditions overlap."
+            )
         
         if "diabetes" in msg_lower or "sugar" in msg_lower or "glucose" in msg_lower:
-            return disclaimer + (
+            answer = (
                 "Regarding your query about diabetes: The dietary guidelines recommend focusing on complex carbohydrates "
                 "with a low glycemic index, such as oats, ragi, jowar, and whole wheat. Restrict refined sugars, sweets, "
                 "and high-GI foods like white bread and juices. Incorporate high-fiber green leafy vegetables and divide "
                 "your food intake into 5-6 small, frequent meals to avoid sudden spikes and crashes in blood sugar levels."
             )
         elif "salt" in msg_lower or "hypertension" in msg_lower or "bp" in msg_lower or "blood pressure" in msg_lower:
-            return disclaimer + (
+            answer = (
                 "Regarding blood pressure control: It is crucial to limit daily salt/sodium intake to less than 5g (approx. 1 teaspoon). "
                 "Avoid pickles, papads, canned foods, salted snacks (namkeen), and deep-fried items. Increase potassium intake "
                 "by including fresh vegetables and local fruits. Use heart-healthy cooking oils such as mustard, sunflower, "
                 "or rice bran oil in moderation."
             )
         elif "kidney" in msg_lower or "renal" in msg_lower or "ckd" in msg_lower:
-            return disclaimer + (
+            answer = (
                 "Regarding kidney disease: In early-to-moderate stages, protein intake must be restricted (approx. 0.6-0.8g/kg body weight). "
                 "Limit sodium strictly. You may also need to restrict phosphorus-rich dairy/nuts and potassium-rich items "
                 "(bananas, coconut water, citrus fruits) if your physician has advised so. Hydrate based on clinical advice."
             )
         elif "water" in msg_lower or "drink" in msg_lower or "dehydration" in msg_lower:
-            return disclaimer + (
+            answer = (
                 "Regarding hydration: Elderly individuals have a reduced sensation of thirst, making dehydration common. "
                 "Aim for 1.5 to 2.0 liters of fluids daily (6-8 cups) unless you have fluid restrictions from heart or kidney failure. "
                 "Warm water, buttermilk, light soups, and fresh fruit slices are excellent ways to stay hydrated."
             )
         elif "recipe" in msg_lower or "how to make" in msg_lower or "cook" in msg_lower:
-            return disclaimer + (
+            answer = (
                 "For healthy elderly cooking: Prioritize boiling, steaming, or dry baking. For example, to make a healthy **Ragi porridge**: "
                 "Mix 2 tablespoons of ragi flour in 1 cup of water, cook on low flame while stirring to prevent lumps. Add a pinch of salt or "
                 "a tiny amount of buttermilk. It is rich in calcium and low-GI, making it excellent for elderly digestion, bones, and diabetes."
             )
         else:
-            return disclaimer + (
+            answer = (
                 "Thank you for your question. Based on general guidelines: Elderly diets should prioritize nutrient density, "
                 "adequate hydration (1.5-2L/day), dietary fiber (25-30g) for healthy digestion, and sufficient calcium/vitamin D "
                 "for bones. Please make sure to avoid deep-fried foods, excessive salt, and sugars. Let me know if you would like "
                 "specific dietary advice about diabetes, blood pressure, or kidney health!"
             )
-        
-        # If we have some RAG context, append a small portion of it to help
+
         if context:
-            return disclaimer + f"Here is some relevant context from the guidelines:\n\n{context[:300]}..."
+            answer += f"\n\nRelevant guideline context:\n{context[:500]}"
+        return disclaimer + answer + clinical_note
