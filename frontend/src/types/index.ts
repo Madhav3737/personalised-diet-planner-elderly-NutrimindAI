@@ -108,6 +108,9 @@ export interface DashboardData {
   water_intake_ml: number;
   weekly_water: Record<string, number>;
   weekly_completion: Record<string, number>;
+  monthly_water: Record<string, number>;
+  monthly_calories: Record<string, number>;
+  monthly_completion: Record<string, number>;
   daily_nutrition: DailyNutritionSummary;
   warnings: string[];
 }

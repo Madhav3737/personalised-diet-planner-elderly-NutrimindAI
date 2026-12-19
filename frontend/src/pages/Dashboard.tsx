@@ -35,6 +35,7 @@ export const Dashboard: React.FC<DashboardProps> = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [caregiverMode, setCaregiverMode] = useState(false);
+  const [chartRange, setChartRange] = useState<'week' | 'month'>('week');
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   
@@ -376,12 +377,20 @@ export const Dashboard: React.FC<DashboardProps> = () => {
     );
   }
 
-  const waterChartData = stats 
-    ? Object.keys(stats.weekly_water).map(day => ({ name: day, amount: stats.weekly_water[day] }))
+  const waterChartData = stats
+    ? chartRange === 'week'
+      ? Object.keys(stats.weekly_water || {}).map(day => ({ name: day, amount: stats.weekly_water[day] }))
+      : Object.keys(stats.monthly_water || {}).map(day => ({ name: day.slice(5), amount: stats.monthly_water[day] }))
     : [];
   
   const completionChartData = stats
-    ? Object.keys(stats.weekly_completion).map(day => ({ name: day, rate: stats.weekly_completion[day] }))
+    ? chartRange === 'week'
+      ? Object.keys(stats.weekly_completion || {}).map(day => ({ name: day, rate: stats.weekly_completion[day] }))
+      : Object.keys(stats.monthly_completion || {}).map(day => ({ name: day.slice(5), rate: stats.monthly_completion[day] }))
+    : [];
+
+  const calorieChartData = stats
+    ? Object.keys(stats.monthly_calories || {}).map(day => ({ name: day.slice(5), calories: stats.monthly_calories[day] }))
     : [];
 
   const displayedWater = Math.max(0, stats?.water_intake_ml ?? 0);
@@ -733,14 +742,44 @@ export const Dashboard: React.FC<DashboardProps> = () => {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-10">
+        <section className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 className="text-2xl font-extrabold text-slate-100">Trends</h2>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setChartRange('week')}
+                className={`py-3 px-5 rounded-xl font-bold text-elderly-base min-h-[48px] border ${
+                  chartRange === 'week'
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-slate-900 text-slate-200 border-slate-700'
+                }`}
+              >
+                Week
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartRange('month')}
+                className={`py-3 px-5 rounded-xl font-bold text-elderly-base min-h-[48px] border ${
+                  chartRange === 'month'
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-slate-900 text-slate-200 border-slate-700'
+                }`}
+              >
+                Month
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           
           <div className="glass-panel p-6 rounded-3xl shadow-xl">
-            <h3 className="text-lg font-extrabold text-slate-200 mb-4">Weekly Hydration (ml)</h3>
+            <h3 className="text-lg font-extrabold text-slate-200 mb-4">
+              {chartRange === 'week' ? 'Weekly Hydration (ml)' : 'Monthly Hydration (ml)'}
+            </h3>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={waterChartData}>
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={16} tickLine={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? 12 : 16} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
                   <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
                   <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} />
@@ -750,11 +789,13 @@ export const Dashboard: React.FC<DashboardProps> = () => {
           </div>
 
           <div className="glass-panel p-6 rounded-3xl shadow-xl">
-            <h3 className="text-lg font-extrabold text-slate-200 mb-4">Diet Compliance Rate (%)</h3>
+            <h3 className="text-lg font-extrabold text-slate-200 mb-4">
+              {chartRange === 'week' ? 'Weekly Diet Compliance (%)' : 'Monthly Diet Compliance (%)'}
+            </h3>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={completionChartData}>
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={16} tickLine={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={chartRange === 'month' ? 12 : 16} tickLine={false} interval={chartRange === 'month' ? 4 : 0} />
                   <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} domain={[0, 100]} />
                   <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
                   <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
@@ -764,6 +805,23 @@ export const Dashboard: React.FC<DashboardProps> = () => {
             </div>
           </div>
 
+          {chartRange === 'month' && (
+            <div className="glass-panel p-6 rounded-3xl shadow-xl md:col-span-2">
+              <h3 className="text-lg font-extrabold text-slate-200 mb-4">Monthly Logged Calories</h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={calorieChartData}>
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} interval={4} />
+                    <YAxis stroke="#94a3b8" fontSize={16} tickLine={false} />
+                    <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }} />
+                    <Bar dataKey="calories" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          </div>
         </section>
 
       </main>

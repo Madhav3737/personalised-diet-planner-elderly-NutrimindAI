@@ -106,32 +106,23 @@ class DashboardService:
         planned_count = len(plan.meals) if plan and plan.meals else PLANNED_MEAL_COUNT
         meal_completion_rate = (completed_meals_weight / planned_count * 100.0) if planned_count > 0 else 0.0
 
-        # Calculate Weekly Trends (Last 7 Days)
+        today_dt = datetime.datetime.strptime(date, "%Y-%m-%d").date()
         weekly_water = {}
         weekly_completion = {}
-        
-        today_dt = datetime.datetime.strptime(date, "%Y-%m-%d").date()
-        for i in range(6, -1, -1):
+        monthly_water = {}
+        monthly_calories = {}
+        monthly_completion = {}
+        for i in range(29, -1, -1):
             day_dt = today_dt - datetime.timedelta(days=i)
             day_str = day_dt.strftime("%Y-%m-%d")
-            day_name = day_dt.strftime("%a") # e.g. Mon, Tue
-            
-            day_logs = await self.log_repo.get_by_date(user_id, day_str)
-            day_plan = await self.plan_repo.get_by_date(user_id, day_str)
-            
-            # Water sum
-            day_water = sum(l.water_intake_ml for l in day_logs)
-            weekly_water[day_name] = day_water
-            
-            # Completion against planned meals
-            day_meals = [l for l in day_logs if l.meal_category != "WATER_TRACKER"]
-            day_planned = len(day_plan.meals) if day_plan and day_plan.meals else PLANNED_MEAL_COUNT
-            if day_meals:
-                sc_map = {"FULL": 1.0, "HALF": 0.5, "SKIPPED": 0.0}
-                day_score = sum(sc_map.get(l.status, 0.0) for l in day_meals)
-                weekly_completion[day_name] = round((day_score / day_planned) * 100.0, 1)
-            else:
-                weekly_completion[day_name] = 0.0
+            trend = await self._day_trend(user_id, day_str)
+            monthly_water[day_str] = trend["water"]
+            monthly_calories[day_str] = trend["calories"]
+            monthly_completion[day_str] = trend["completion"]
+            if i <= 6:
+                day_name = day_dt.strftime("%a")
+                weekly_water[day_name] = trend["water"]
+                weekly_completion[day_name] = trend["completion"]
 
         # Generate warnings
         if meds:
@@ -171,6 +162,40 @@ class DashboardService:
             water_intake_ml=max(0, total_water),
             weekly_water=weekly_water,
             weekly_completion=weekly_completion,
+            monthly_water=monthly_water,
+            monthly_calories=monthly_calories,
+            monthly_completion=monthly_completion,
             daily_nutrition=nutr_summary,
             warnings=warnings
         )
+
+    async def _day_trend(self, user_id: int, day_str: str) -> Dict[str, Any]:
+        """Water, logged calories, and meal-completion percent for one date."""
+        day_logs = await self.log_repo.get_by_date(user_id, day_str)
+        day_plan = await self.plan_repo.get_by_date(user_id, day_str)
+        plan_meals = {m.category: m for m in day_plan.meals} if day_plan else {}
+        water = 0
+        calories = 0.0
+        score = 0.0
+        meal_logs = []
+        for log in day_logs:
+            water += log.water_intake_ml or 0
+            if log.meal_category == "WATER_TRACKER":
+                continue
+            meal_logs.append(log)
+            weight = 1.0 if log.status == "FULL" else 0.5 if log.status == "HALF" else 0.0
+            score += weight
+            planned_meal = plan_meals.get(log.meal_category)
+            if planned_meal:
+                calories += (planned_meal.calories or 0) * weight
+            if log.extra_foods_consumed:
+                for extra in log.extra_foods_consumed:
+                    extras = estimate_extra_food(extra.get("name", ""), extra.get("quantity", "1 pc"))
+                    calories += extras["calories"]
+        planned = len(day_plan.meals) if day_plan and day_plan.meals else PLANNED_MEAL_COUNT
+        completion = round((score / planned) * 100.0, 1) if meal_logs and planned else 0.0
+        return {
+            "water": max(0, water),
+            "calories": round(calories, 1),
+            "completion": completion,
+        }

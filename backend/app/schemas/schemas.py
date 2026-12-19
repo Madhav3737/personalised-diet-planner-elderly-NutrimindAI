@@ -219,5 +219,8 @@ class DashboardResponse(BaseModel):
     water_intake_ml: int
     weekly_water: Dict[str, int] # Day of week to ml
     weekly_completion: Dict[str, float] # Day of week to completion rate
+    monthly_water: Dict[str, int] # YYYY-MM-DD to ml
+    monthly_calories: Dict[str, float] # YYYY-MM-DD to logged kcal
+    monthly_completion: Dict[str, float] # YYYY-MM-DD to completion percent
     daily_nutrition: DailyNutritionSummary
     warnings: List[str]
