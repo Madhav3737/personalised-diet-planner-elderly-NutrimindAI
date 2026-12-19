@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { authAPI } from '../services/api';
-import { HeartPulse, ShieldAlert, KeyRound, Mail, ArrowRight } from 'lucide-react';
+import { HeartPulse, ShieldAlert, KeyRound, Mail, ArrowRight, Contrast } from 'lucide-react';
+import { formatApiError } from '../utils/apiError';
+import { applyHighContrast, readHighContrastPreference } from '../utils/highContrast';
 
 interface LoginProps {
   onLoginSuccess: () => void;
@@ -12,6 +14,13 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [highContrast, setHighContrast] = useState(readHighContrastPreference());
+
+  const toggleHighContrast = () => {
+    const next = !highContrast;
+    applyHighContrast(next);
+    setHighContrast(next);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +37,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       }
       onLoginSuccess();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'An error occurred. Please try again.');
+      setError(formatApiError(err, 'An error occurred. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -39,6 +48,21 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
       {/* Decorative ambient background spots */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl" />
+
+      <button
+        type="button"
+        onClick={toggleHighContrast}
+        aria-pressed={highContrast}
+        aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+        className={`absolute top-4 right-4 z-20 flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base ${
+          highContrast
+            ? 'bg-yellow-400 text-black border-yellow-300'
+            : 'bg-slate-900 border-slate-700 text-slate-300'
+        }`}
+      >
+        <Contrast className="w-5 h-5" />
+        {highContrast ? 'High Contrast On' : 'High Contrast'}
+      </button>
 
       <div className="w-full max-w-lg glass-panel rounded-3xl p-8 md:p-10 shadow-2xl relative z-10">
         <div className="flex flex-col items-center mb-8">
@@ -56,7 +80,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {error && (
           <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-start gap-3">
             <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0 mt-0.5" />
-            <p className="text-rose-200 text-sm">{error}</p>
+            <p className="text-rose-200 text-elderly-base">{error}</p>
           </div>
         )}
 
@@ -117,13 +141,13 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               }}
               className="text-emerald-400 font-semibold hover:underline hover:text-emerald-300"
             >
-              {isLogin ? 'Create Caregiver Account' : 'Sign In Here'}
+              {isLogin ? 'Create Account' : 'Sign In Here'}
             </button>
           </p>
         </div>
       </div>
       
-      <p className="mt-8 text-xs text-slate-600 text-center max-w-sm">
+      <p className="mt-8 text-elderly-base text-slate-300 text-center max-w-md">
         This recommendation is AI-generated and should not replace advice from a qualified healthcare professional.
       </p>
     </div>
