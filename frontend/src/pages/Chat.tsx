@@ -19,12 +19,23 @@ export const Chat: React.FC<ChatProps> = () => {
   
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const historyRequestRef = useRef(0);
+  const sendEpochRef = useRef(0);
 
   const fetchChatHistory = async () => {
+    const requestId = ++historyRequestRef.current;
+    const sendEpoch = sendEpochRef.current;
     try {
       const data = await chatAPI.getHistory();
+      // Ignore stale history loads that started before a newer send/update.
+      if (requestId !== historyRequestRef.current || sendEpoch !== sendEpochRef.current) {
+        return;
+      }
       setHistory(data);
     } catch (err) {
+      if (requestId !== historyRequestRef.current) {
+        return;
+      }
       setError(formatApiError(err, 'Could not load chat history. Please try again.'));
     }
   };
@@ -51,6 +62,7 @@ export const Chat: React.FC<ChatProps> = () => {
     setLoading(true);
     setError('');
     setInput('');
+    sendEpochRef.current += 1;
     
     const tempUserMsg: ChatHistoryEntry = {
       id: Date.now(),
@@ -70,6 +82,7 @@ export const Chat: React.FC<ChatProps> = () => {
         sender: 'AI',
         created_at: result.created_at
       } : m));
+      await fetchChatHistory();
     } catch (err) {
       setHistory(prev => prev.filter(m => m.id !== tempUserMsg.id));
       setInput(text);
