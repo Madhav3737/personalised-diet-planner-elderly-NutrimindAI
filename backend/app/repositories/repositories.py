@@ -96,6 +96,7 @@ class MealPlanRepository(BaseRepository[MealPlan]):
         result = await self.db.execute(
             select(MealPlan)
             .options(selectinload(MealPlan.meals))
+            .execution_options(populate_existing=True)
             .filter(MealPlan.user_id == user_id, MealPlan.date == date)
         )
         return result.scalars().first()
