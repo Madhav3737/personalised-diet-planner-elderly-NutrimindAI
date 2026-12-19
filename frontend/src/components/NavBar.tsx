@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Heart, Bot, User, LogOut, Menu, X } from 'lucide-react';
+import { Heart, Bot, User, LogOut, Menu, X, Contrast } from 'lucide-react';
+import { applyHighContrast, readHighContrastPreference } from '../utils/highContrast';
 
 interface NavBarProps {
   currentView: 'DASHBOARD' | 'CHAT' | 'WIZARD';
@@ -9,6 +10,7 @@ interface NavBarProps {
 
 export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogout }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [highContrast, setHighContrast] = useState(readHighContrastPreference());
 
   const navItems = [
     { view: 'DASHBOARD' as const, label: 'Dashboard', icon: Heart },
@@ -19,6 +21,12 @@ export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogou
   const handleNavClick = (view: 'DASHBOARD' | 'CHAT' | 'WIZARD') => {
     onNavigate(view);
     setMobileMenuOpen(false);
+  };
+
+  const toggleHighContrast = () => {
+    const next = !highContrast;
+    applyHighContrast(next);
+    setHighContrast(next);
   };
 
   return (
@@ -36,7 +44,7 @@ export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogou
             <h1 className="text-xl font-bold bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
               NutriMind AI
             </h1>
-            <span className="text-xs text-slate-400 block -mt-1">Dietician & Geriatric Portal</span>
+            <span className="text-elderly-base text-slate-400 block -mt-1">Dietician & Geriatric Portal</span>
           </div>
         </div>
 
@@ -49,7 +57,7 @@ export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogou
               <button
                 key={item.view}
                 onClick={() => handleNavClick(item.view)}
-                className={`flex items-center gap-2 py-2 px-4 rounded-xl font-bold text-elderly-base transition-all duration-200 border ${
+                className={`flex items-center gap-2 py-2.5 px-4 rounded-xl font-bold text-elderly-base transition-all duration-200 border ${
                   isActive
                     ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                     : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/40'
@@ -62,11 +70,25 @@ export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogou
           })}
         </div>
 
-        {/* Logout Button */}
+        {/* Contrast + Logout */}
         <div className="hidden md:flex items-center gap-4">
           <button
+            type="button"
+            onClick={toggleHighContrast}
+            aria-pressed={highContrast}
+            aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+            className={`flex items-center gap-2 py-2.5 px-4 rounded-xl border font-bold text-elderly-base transition-all cursor-pointer ${
+              highContrast
+                ? 'bg-yellow-400 text-black border-yellow-300'
+                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-850'
+            }`}
+          >
+            <Contrast className="w-5 h-5" />
+            <span>{highContrast ? 'High Contrast On' : 'High Contrast'}</span>
+          </button>
+          <button
             onClick={onLogout}
-            className="flex items-center gap-2 py-2 px-4 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-rose-450 hover:border-rose-500/30 hover:bg-rose-500/5 transition-all text-elderly-base font-bold cursor-pointer"
+            className="flex items-center gap-2 py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-rose-450 hover:border-rose-500/30 hover:bg-rose-500/5 transition-all text-elderly-base font-bold cursor-pointer"
             title="Log Out"
           >
             <LogOut className="w-5 h-5" />
@@ -75,10 +97,23 @@ export const NavBar: React.FC<NavBarProps> = ({ currentView, onNavigate, onLogou
         </div>
 
         {/* Mobile menu button */}
-        <div className="md:hidden flex items-center">
+        <div className="md:hidden flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleHighContrast}
+            aria-pressed={highContrast}
+            aria-label={highContrast ? 'Turn off high contrast' : 'Turn on high contrast'}
+            className={`p-3 rounded-xl border cursor-pointer ${
+              highContrast
+                ? 'bg-yellow-400 text-black border-yellow-300'
+                : 'bg-slate-900 border-slate-700 text-slate-400'
+            }`}
+          >
+            <Contrast className="w-6 h-6" />
+          </button>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer"
+            className="p-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
