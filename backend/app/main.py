@@ -5,7 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.core.config import settings
-from app.core.database import engine, Base
+from app.core.database import engine, Base, db_url
+from app.core.schema_migrate import migrate_existing_schema
 from app.api.router import api_router
 from app.rag.rag_pipeline import RAGPipeline
 
@@ -26,14 +27,24 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         # Automatically create tables for easy local execution
         await conn.run_sync(Base.metadata.create_all)
+        await migrate_existing_schema(conn, db_url)
     
     logger.info("Initializing RAG database and ingestion...")
     try:
         rag = RAGPipeline(settings.DOCUMENTS_DIR, settings.VECTOR_DB_DIR)
-        chunks_count = rag.ingest_documents()
-        logger.info(f"Ingested {chunks_count} clinical chunks successfully on startup.")
+        if not rag.load_index():
+            logger.warning("RAG index or metadata missing. Re-ingesting documents.")
+            chunks_count = rag.ingest_documents()
+            logger.info(f"Ingested {chunks_count} clinical chunks successfully on startup.")
+        else:
+            logger.info("Loaded existing RAG index on startup.")
     except Exception as e:
         logger.error(f"Failed to ingest RAG documents: {e}")
+        try:
+            rag = RAGPipeline(settings.DOCUMENTS_DIR, settings.VECTOR_DB_DIR)
+            rag.ingest_documents()
+        except Exception as ingest_error:
+            logger.error(f"RAG re-ingest also failed: {ingest_error}")
         
     yield
     # Shutdown actions (if any)

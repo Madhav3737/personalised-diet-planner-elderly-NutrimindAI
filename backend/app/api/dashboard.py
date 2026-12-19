@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-import datetime
 from app.core.database import get_db
+from app.core.validators import resolve_date_param
 from app.models.models import User
 from app.schemas.schemas import DashboardResponse, HabitHistoryResponse
 from app.services.auth_service import get_current_user
@@ -16,8 +16,7 @@ async def get_dashboard(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    if not date:
-        date = datetime.date.today().strftime("%Y-%m-%d")
+    date = resolve_date_param(date)
         
     dash_service = DashboardService(db)
     try:

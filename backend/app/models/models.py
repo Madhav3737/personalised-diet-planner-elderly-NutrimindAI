@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON, Enum
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON, Enum, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -98,6 +98,7 @@ class Preference(Base):
 
 class MealPlan(Base):
     __tablename__ = "meal_plans"
+    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_meal_plans_user_date"),)
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -121,6 +122,7 @@ class Meal(Base):
     carbohydrates = Column(Float, nullable=False) # grams
     fat = Column(Float, nullable=False) # grams
     fiber = Column(Float, nullable=False) # grams
+    sodium_mg = Column(Float, nullable=True) # optional; older clients may ignore
     cost = Column(Float, default=0.0) # approximate cost
     selection_reason = Column(Text, nullable=True)
 
@@ -130,6 +132,7 @@ class Meal(Base):
 
 class MealLog(Base):
     __tablename__ = "meal_logs"
+    __table_args__ = (UniqueConstraint("user_id", "date", "meal_category", name="uq_meal_logs_user_date_category"),)
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

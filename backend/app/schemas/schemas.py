@@ -127,6 +127,7 @@ class MealSchema(BaseModel):
     carbohydrates: float
     fat: float
     fiber: float
+    sodium_mg: Optional[float] = None
     cost: float
     selection_reason: Optional[str] = None
 
