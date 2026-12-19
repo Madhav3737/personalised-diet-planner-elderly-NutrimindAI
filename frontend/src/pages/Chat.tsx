@@ -4,6 +4,7 @@ import { ChatHistoryEntry } from '../types';
 import { 
   Send, Mic, MicOff, Volume2, VolumeX, Bot, User, HeartPulse
 } from 'lucide-react';
+import { formatApiError } from '../utils/apiError';
 
 interface ChatProps {
 }
@@ -14,6 +15,7 @@ export const Chat: React.FC<ChatProps> = () => {
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<number | null>(null);
+  const [error, setError] = useState('');
   
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -23,7 +25,7 @@ export const Chat: React.FC<ChatProps> = () => {
       const data = await chatAPI.getHistory();
       setHistory(data);
     } catch (err) {
-      console.error(err);
+      setError(formatApiError(err, 'Could not load chat history. Please try again.'));
     }
   };
 
@@ -43,13 +45,13 @@ export const Chat: React.FC<ChatProps> = () => {
   }, [history]);
 
   const handleSend = async (msgToSend?: string) => {
-    const text = msgToSend || input;
-    if (!text.trim()) return;
+    const text = (msgToSend || input).trim();
+    if (!text || loading) return;
 
     setLoading(true);
+    setError('');
     setInput('');
     
-    // Add optimistic user message to history
     const tempUserMsg: ChatHistoryEntry = {
       id: Date.now(),
       message: text,
@@ -61,7 +63,6 @@ export const Chat: React.FC<ChatProps> = () => {
 
     try {
       const result = await chatAPI.send(text);
-      // Replace optimistic message and add response
       setHistory(prev => prev.map(m => m.id === tempUserMsg.id ? {
         id: m.id,
         message: text,
@@ -70,8 +71,9 @@ export const Chat: React.FC<ChatProps> = () => {
         created_at: result.created_at
       } : m));
     } catch (err) {
-      console.error(err);
       setHistory(prev => prev.filter(m => m.id !== tempUserMsg.id));
+      setInput(text);
+      setError(formatApiError(err, 'Could not send your message. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -187,7 +189,8 @@ export const Chat: React.FC<ChatProps> = () => {
                 <button
                   key={idx}
                   onClick={() => handleSend(q)}
-                  className="py-2 px-4 bg-slate-900 hover:bg-slate-850 text-slate-300 text-sm font-semibold rounded-xl border border-slate-800 transition-colors text-left"
+                  disabled={loading}
+                  className="py-3 px-4 bg-slate-900 hover:bg-slate-850 text-slate-300 text-elderly-base font-semibold rounded-xl border border-slate-800 transition-colors text-left disabled:opacity-50"
                 >
                   {q}
                 </button>
@@ -225,13 +228,14 @@ export const Chat: React.FC<ChatProps> = () => {
                     
                     {msg.response !== '...' && (
                       <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
-                        <span className="text-xs text-rose-400 font-bold max-w-[70%] leading-tight">
+                        <span className="text-elderly-base text-rose-400 font-bold max-w-[70%] leading-snug">
                           ⚠️ AI recommendations are helper logs; verify with doctors.
                         </span>
                         
                         <button
                           onClick={() => speakResponse(msg)}
-                          className={`p-2 rounded-lg border flex items-center justify-center transition-all ${
+                          aria-label={speakingMsgId === msg.id ? 'Stop reading response aloud' : 'Read response aloud'}
+                          className={`p-3 min-w-[48px] min-h-[48px] rounded-lg border flex items-center justify-center transition-all ${
                             speakingMsgId === msg.id
                               ? 'bg-rose-500/10 border-rose-500 text-rose-400'
                               : 'bg-slate-900 border-slate-850 text-slate-400 hover:border-slate-700'
@@ -253,10 +257,17 @@ export const Chat: React.FC<ChatProps> = () => {
 
       {/* Input bar */}
       <footer className="glass-panel p-4 sticky bottom-0">
+        {error && (
+          <div className="max-w-4xl mx-auto mb-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200 text-elderly-base">
+            {error}
+          </div>
+        )}
         <div className="max-w-4xl mx-auto flex gap-3 items-center">
           <button
             onClick={startSpeechRecognition}
-            className={`p-3.5 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+            disabled={loading}
+            aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+            className={`p-3.5 min-w-[48px] min-h-[48px] rounded-xl border flex items-center justify-center transition-colors shrink-0 disabled:opacity-50 ${
               listening 
                 ? 'bg-rose-500 border-rose-500 text-white' 
                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
@@ -281,7 +292,8 @@ export const Chat: React.FC<ChatProps> = () => {
           <button
             onClick={() => handleSend()}
             disabled={loading || !input.trim()}
-            className="p-3.5 bg-emerald-500 hover:bg-emerald-450 disabled:bg-slate-900 text-slate-950 disabled:text-slate-600 rounded-xl font-bold transition-all shadow-md shrink-0 active:scale-[0.97]"
+            aria-label="Send message"
+            className="p-3.5 min-w-[48px] min-h-[48px] bg-emerald-500 hover:bg-emerald-450 disabled:bg-slate-900 text-slate-950 disabled:text-slate-600 rounded-xl font-bold transition-all shadow-md shrink-0 active:scale-[0.97]"
           >
             <Send className="w-5 h-5" />
           </button>
