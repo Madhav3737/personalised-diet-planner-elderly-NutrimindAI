@@ -323,20 +323,6 @@ class RecommendationService:
                 meal_plan_data = None
 
         if not meal_plan_data:
-            from app.services.quality_proxy import generate_quality_plan, quality_proxy_enabled
-            if quality_proxy_enabled():
-                try:
-                    meal_plan_data = generate_quality_plan(
-                        profile, meds, allergies, preferences, log_summary, date, rag_context
-                    )
-                    if not validate_meal_plan_schema(meal_plan_data):
-                        logger.error("Quality proxy JSON failed meal-plan schema validation.")
-                        meal_plan_data = None
-                except Exception as e:
-                    logger.error(f"Quality proxy plan generation failed: {e}")
-                    meal_plan_data = None
-
-        if not meal_plan_data:
             meal_plan_data = self._generate_rule_based(
                 profile, meds, allergies, preferences, log_summary, date, rag_context
             )

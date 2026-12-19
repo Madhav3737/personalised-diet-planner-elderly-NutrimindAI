@@ -69,17 +69,6 @@ class ChatService:
                 logger.error(f"OpenAI chat call failed: {e}. Using rule-based fallback.")
                 
         if not ai_response:
-            from app.services.quality_proxy import quality_chat_answer, quality_proxy_enabled
-            if quality_proxy_enabled():
-                try:
-                    ai_response = quality_chat_answer(
-                        profile_summary, diseases_summary, context, message
-                    )
-                except Exception as e:
-                    logger.error(f"Quality proxy chat failed: {e}")
-                    ai_response = None
-
-        if not ai_response:
             ai_response = self._chat_rule_based(profile_summary, diseases_summary, context, message)
 
         # 4. Save to db
