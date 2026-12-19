@@ -26,6 +26,90 @@
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+html.high-contrast,
+html.high-contrast body {
+  background: #000 !important;
+  color: #fff !important;
+}
+
+html.high-contrast .glass-panel,
+html.high-contrast .glass-card {
+  background: #000 !important;
+  border: 2px solid #fff !important;
+  backdrop-filter: none;
+}
+
+html.high-contrast .text-slate-100,
+html.high-contrast .text-slate-200,
+html.high-contrast .text-slate-300,
+html.high-contrast .text-slate-400,
+html.high-contrast .text-slate-500,
+html.high-contrast .text-slate-600 {
+  color: #fff !important;
+}
+
+html.high-contrast input,
+html.high-contrast select,
+html.high-contrast textarea {
+  background: #000 !important;
+  color: #fff !important;
+  border: 2px solid #fff !important;
+}
+
+html.high-contrast input::placeholder,
+html.high-contrast textarea::placeholder {
+  color: #fde047 !important;
+  opacity: 1;
+}
+
+html.high-contrast .placeholder-slate-500::placeholder {
+  color: #fde047 !important;
+  opacity: 1;
+}
+
+html.high-contrast .recharts-cartesian-axis-tick text,
+html.high-contrast .recharts-text,
+html.high-contrast .recharts-legend-item-text {
+  fill: #fff !important;
+}
+
+html.high-contrast .recharts-cartesian-axis-line,
+html.high-contrast .recharts-cartesian-axis-tick line,
+html.high-contrast .recharts-cartesian-grid line {
+  stroke: #fff !important;
+}
+
+html.high-contrast button {
+  border-width: 2px;
+}
+
+html.high-contrast .bg-slate-950,
+html.high-contrast .bg-slate-900,
+html.high-contrast .bg-slate-900\/50,
+html.high-contrast .bg-slate-900\/40,
+html.high-contrast .bg-slate-900\/30,
+html.high-contrast .bg-slate-900\/60 {
+  background: #000 !important;
+}
+
+html.high-contrast .border-slate-700,
+html.high-contrast .border-slate-800,
+html.high-contrast .border-slate-850 {
+  border-color: #fff !important;
+}
+
+html.high-contrast .text-emerald-300,
+html.high-contrast .text-emerald-400,
+html.high-contrast .text-teal-400,
+html.high-contrast .text-indigo-300,
+html.high-contrast .text-indigo-400,
+html.high-contrast .text-amber-300,
+html.high-contrast .text-rose-200,
+html.high-contrast .text-rose-300,
+html.high-contrast .text-rose-400 {
+  color: #fde047 !important;
+}
+
 /* Scrollbar Styling */
 ::-webkit-scrollbar {
   width: 8px;
